@@ -1,0 +1,628 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Layout do Salão de Dança</title>
+<style>
+  :root{
+    --bg:#0f1220;
+    --panel:#191d33;
+    --accent:#e8b04b;
+    --txt:#eef0fb;
+    --txt-fraco:#9aa0c0;
+    --mesa-livre:#39406b;
+    --mesa-livre-b:#525a91;
+    --mesa-vendida:#1f7a4d;
+    --mesa-vendida-b:#34c585;
+    --cadeira:#5a6294;
+    --cadeira-vendida:#2aa56e;
+  }
+  *{box-sizing:border-box;}
+  html,body{height:100%;}
+  body{
+    margin:0;
+    font-family:"Segoe UI",Roboto,Arial,sans-serif;
+    background:radial-gradient(circle at 50% 0%,#1a1f3a,#0f1220 70%);
+    color:var(--txt);
+    /* layout em coluna: cabeçalho / mapa (cresce) / rodapé */
+    display:flex;flex-direction:column;
+    height:100dvh;min-height:100dvh;
+    overflow:hidden;
+  }
+  header{
+    padding:12px 18px;
+    display:flex;flex-wrap:wrap;align-items:center;gap:12px 16px;
+    border-bottom:1px solid #262b47;
+    flex:0 0 auto;
+  }
+  header h1{font-size:19px;margin:0;flex:1 1 auto;}
+  .stats{display:flex;gap:16px;font-size:13px;color:var(--txt-fraco);}
+  .stats b{color:var(--txt);font-size:15px;}
+  .legenda{display:flex;gap:14px;font-size:12px;color:var(--txt-fraco);flex-wrap:wrap;}
+  .legenda span{display:inline-flex;align-items:center;gap:6px;}
+  .net{font-size:12px;color:var(--txt-fraco);display:inline-flex;align-items:center;gap:5px;}
+  .net::before{content:"";width:9px;height:9px;border-radius:50%;background:#7d839f;display:inline-block;}
+  .net.on::before{background:#34c585;box-shadow:0 0 6px #34c585;}
+  .net.off::before{background:#ff5b6e;box-shadow:0 0 6px #ff5b6e;}
+  .net.sync::before{background:#e8b04b;}
+  .dot{width:12px;height:12px;border-radius:4px;display:inline-block;}
+  .dot.livre{background:var(--mesa-livre);border:1px solid var(--mesa-livre-b);}
+  .dot.vendida{background:var(--mesa-vendida);border:1px solid var(--mesa-vendida-b);}
+  .toolbar{display:flex;gap:10px;}
+  .btn-tool{background:#222848;color:var(--txt);border:1px solid #343b63;font-size:13px;padding:8px 12px;border-radius:10px;cursor:pointer;font-family:inherit;}
+  .btn-tool:hover{filter:brightness(1.12);}
+
+  /* ====== Mapa navegável (arrastar + zoom) ====== */
+  .viewport{
+    position:relative;
+    flex:1 1 auto;
+    min-height:0;
+    overflow:hidden;
+    touch-action:none;           /* nós controlamos o gesto */
+    cursor:grab;
+    -webkit-user-select:none;user-select:none;
+    -webkit-tap-highlight-color:transparent;
+  }
+  .viewport.arrastando{cursor:grabbing;}
+
+  .salao{
+    position:absolute;
+    top:0;left:0;
+    transform-origin:0 0;
+    will-change:transform;
+    width:fit-content;
+    background:linear-gradient(#141831,#11142a);
+    border:2px solid #2b3158;
+    border-radius:20px;
+    box-shadow:inset 0 0 60px rgba(0,0,0,.45);
+    padding:60px;
+    display:grid;
+    grid-template-columns:auto 200px auto;
+    gap:24px;
+    align-items:stretch;
+  }
+
+  /* Controles de zoom */
+  .zoom-ctrls{
+    position:absolute;right:14px;bottom:14px;z-index:5;
+    display:flex;flex-direction:column;gap:8px;
+  }
+  .zoom-ctrls button{
+    width:46px;height:46px;border-radius:12px;
+    background:rgba(34,40,72,.92);color:var(--txt);
+    border:1px solid #3a4170;font-size:22px;line-height:1;
+    display:flex;align-items:center;justify-content:center;
+    box-shadow:0 4px 14px rgba(0,0,0,.45);backdrop-filter:blur(4px);
+  }
+  .zoom-ctrls button:active{filter:brightness(1.25);}
+  .dica-mapa{
+    position:absolute;left:14px;bottom:16px;z-index:5;
+    font-size:11px;color:var(--txt-fraco);
+    background:rgba(15,18,32,.6);padding:5px 10px;border-radius:8px;
+    pointer-events:none;
+  }
+  .lado{
+    display:grid;
+    grid-template-columns:repeat(2,104px);
+    gap:30px 26px;
+    justify-items:center;
+    align-content:start;
+    padding:10px 0 79px;
+  }
+  /* zigue-zague espelhado em relação à pista */
+  /* lado direito: coluna externa (a 2ª, par) desce */
+  #ladoDir .mesa-box:nth-child(even){ transform:translateY(69px); }
+  /* lado esquerdo: coluna externa (a 1ª, ímpar) desce */
+  #ladoEsq .mesa-box:nth-child(odd){ transform:translateY(69px); }
+
+  /* Pista de dança central */
+  .pista{
+    align-self:stretch;
+    border:3px dashed #5a629b;
+    border-radius:16px;
+    background:
+      repeating-linear-gradient(45deg,#262c52,#262c52 22px,#1f2447 22px,#1f2447 44px);
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    gap:10px;min-height:520px;color:#aeb4e0;
+  }
+  .pista .icone{font-size:40px;}
+  .pista .titulo{font-weight:800;letter-spacing:3px;font-size:16px;text-align:center;}
+  .pista .sub{font-size:11px;color:var(--txt-fraco);letter-spacing:1px;}
+
+  /* ====== Mesa redonda com 4 cadeiras ====== */
+  .mesa-box{
+    position:relative;
+    width:104px;height:104px;
+  }
+  .cadeira{
+    position:absolute;
+    width:30px;height:14px;
+    background:var(--cadeira);
+    border-radius:7px;
+    left:50%;top:50%;
+  }
+  .cadeira.cima  {transform:translate(-50%,-50%) translateY(-44px);}
+  .cadeira.baixo {transform:translate(-50%,-50%) translateY(44px);}
+  .cadeira.esq   {transform:translate(-50%,-50%) translateX(-44px) rotate(90deg);}
+  .cadeira.dir   {transform:translate(-50%,-50%) translateX(44px) rotate(90deg);}
+
+  .mesa{
+    position:absolute;
+    left:50%;top:50%;
+    transform:translate(-50%,-50%);
+    width:70px;height:70px;
+    border-radius:16px;
+    background:radial-gradient(circle at 35% 30%,var(--mesa-livre-b),var(--mesa-livre));
+    border:2px solid var(--mesa-livre-b);
+    cursor:pointer;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    text-align:center;line-height:1.05;
+    transition:transform .08s,box-shadow .15s;
+    box-shadow:0 4px 10px rgba(0,0,0,.4);
+    z-index:2;
+  }
+  .mesa:hover{transform:translate(-50%,-50%) scale(1.07);box-shadow:0 8px 20px rgba(0,0,0,.55);}
+  .mesa .num{font-weight:800;font-size:15px;}
+  .mesa .nome{font-size:8.5px;color:#e9ecff;max-width:64px;overflow:hidden;
+    text-overflow:ellipsis;white-space:nowrap;padding:0 3px;}
+  .mesa-box.vendida .mesa{
+    background:radial-gradient(circle at 35% 30%,var(--mesa-vendida-b),var(--mesa-vendida));
+    border-color:var(--mesa-vendida-b);
+  }
+  .mesa-box.vendida .cadeira{background:var(--cadeira-vendida);}
+  .rotulo{
+    position:absolute;bottom:-4px;left:50%;transform:translateX(-50%);
+    font-size:9px;color:var(--txt-fraco);white-space:nowrap;
+  }
+
+  /* ====== Zonas / instalações do salão ====== */
+  .zona{
+    position:absolute;z-index:3;
+    font-size:12px;font-weight:800;letter-spacing:2px;text-transform:uppercase;
+    border-radius:8px;display:flex;align-items:center;justify-content:center;
+    box-shadow:0 2px 10px rgba(0,0,0,.45);white-space:nowrap;
+  }
+  .zona.h{padding:7px 16px;}
+  .zona.v{padding:16px 7px;writing-mode:vertical-rl;text-orientation:mixed;}
+  .zona-entrada    {top:6px;  left:34px;   background:#7a1f2b;border:1px solid #ff5b6e;color:#ffd7dc;}
+  .zona-banheiros  {top:44px; right:5px;   background:#1f5a2e;border:1px solid #43d977;color:#d3ffe0;}
+  .zona-barraquinhas{bottom:22px;left:5px; background:#79681a;border:1px solid #f1d23a;color:#fff6cc;}
+  .zona-bar        {bottom:6px;right:40px;width:200px;background:#1c3a6e;border:1px solid #4d8bff;color:#d6e6ff;}
+
+  /* ====== Modal ====== */
+  .overlay{position:fixed;inset:0;background:rgba(5,7,16,.72);display:none;
+    align-items:center;justify-content:center;padding:20px;z-index:10;}
+  .overlay.aberto{display:flex;}
+  .modal{background:var(--panel);border:1px solid #2d3354;border-radius:16px;
+    padding:24px;width:100%;max-width:380px;box-shadow:0 20px 60px rgba(0,0,0,.5);}
+  .modal h2{margin:0 0 4px;font-size:18px;}
+  .modal p{margin:0 0 18px;color:var(--txt-fraco);font-size:13px;}
+  .modal label{display:block;font-size:12px;color:var(--txt-fraco);margin-bottom:6px;}
+  .modal input,.modal textarea{width:100%;background:#11142a;border:1px solid #313863;
+    border-radius:10px;color:var(--txt);padding:11px 12px;font-size:16px;
+    font-family:inherit;margin-bottom:14px;}
+  .modal textarea{resize:vertical;min-height:60px;}
+  .modal input:focus,.modal textarea:focus{outline:none;border-color:var(--accent);}
+  .botoes{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;}
+  button{border:none;border-radius:10px;padding:10px 16px;font-size:14px;font-weight:600;
+    cursor:pointer;font-family:inherit;}
+  .btn-primary{background:var(--accent);color:#2a2008;}
+  .btn-ghost{background:transparent;color:var(--txt-fraco);border:1px solid #343b63;}
+  .btn-danger{background:#3a1d28;color:#ff9bb0;border:1px solid #6e2c40;}
+  .btn-primary:hover{filter:brightness(1.05);}
+  footer{text-align:center;color:var(--txt-fraco);font-size:11px;padding:6px 12px;
+    flex:0 0 auto;border-top:1px solid #1c2138;}
+
+  /* ====== Ajustes para telas pequenas / celular ====== */
+  @media (max-width:640px){
+    header{padding:10px 12px;gap:8px 12px;}
+    header h1{font-size:16px;flex:1 1 100%;}
+    .stats{gap:12px;font-size:12px;order:2;}
+    .stats b{font-size:14px;}
+    .legenda{order:3;font-size:11px;}
+    .toolbar{order:4;flex:1 1 100%;}
+    .toolbar .btn-tool{flex:1 1 0;text-align:center;padding:9px 8px;}
+    footer{display:none;}            /* a dica do mapa já cobre a instrução */
+    .modal{max-width:none;}
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>🪩 Layout do Salão de Dança</h1>
+  <div class="stats">
+    <div>Mesas: <b id="stTotal">40</b></div>
+    <div>Vendidas: <b id="stVendidas">0</b></div>
+    <div>Livres: <b id="stLivres">40</b></div>
+  </div>
+  <div class="legenda">
+    <span><i class="dot livre"></i> Livre</span>
+    <span><i class="dot vendida"></i> Vendida</span>
+  </div>
+  <span class="net" id="net" title="Sincronização com o servidor">conectando…</span>
+  <div class="toolbar">
+    <button class="btn-tool" onclick="exportar()">Exportar backup</button>
+    <button class="btn-tool" onclick="document.getElementById('arq').click()">Importar backup</button>
+    <input type="file" id="arq" accept=".json" style="display:none" onchange="importar(event)">
+  </div>
+</header>
+
+<div class="viewport" id="viewport">
+  <div class="salao" id="salao">
+    <div class="lado" id="ladoEsq"></div>
+    <div class="pista">
+      <div class="icone">🪩</div>
+      <div class="titulo">PISTA<br>DE DANÇA</div>
+      <div class="sub">— palco / centro do salão —</div>
+    </div>
+    <div class="lado" id="ladoDir"></div>
+
+    <div class="zona h zona-entrada">Entrada</div>
+    <div class="zona v zona-banheiros">Banheiros</div>
+    <div class="zona v zona-barraquinhas">Barraquinhas</div>
+    <div class="zona h zona-bar">Bar</div>
+  </div>
+
+  <div class="dica-mapa">Arraste para mover · pinça/rolar para zoom</div>
+  <div class="zoom-ctrls">
+    <button type="button" aria-label="Aproximar"  onclick="zoomBy(1.25)">+</button>
+    <button type="button" aria-label="Afastar"    onclick="zoomBy(0.8)">&minus;</button>
+    <button type="button" aria-label="Ajustar à tela" onclick="ajustar()">⤢</button>
+  </div>
+</div>
+
+<footer>
+  Clique em uma mesa para registrar quem a comprou. Os dados são salvos no servidor e sincronizados entre os aparelhos.
+</footer>
+
+<!-- Modal -->
+<div class="overlay" id="overlay">
+  <div class="modal">
+    <h2 id="mTitulo">Mesa</h2>
+    <p>Registre quem comprou esta mesa (4 lugares).</p>
+    <label for="inNome">Nome do comprador / grupo</label>
+    <input type="text" id="inNome" placeholder="Ex.: Família Silva" maxlength="60" autocomplete="off">
+    <label for="inObs">Observação (opcional)</label>
+    <textarea id="inObs" placeholder="Ex.: pago / telefone / lugares específicos" maxlength="200"></textarea>
+    <div class="botoes">
+      <button class="btn-danger" id="btnLimpar" onclick="liberarMesa()">Liberar mesa</button>
+      <button class="btn-ghost" onclick="fecharModal()">Cancelar</button>
+      <button class="btn-primary" onclick="salvarMesa()">Salvar</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  const TOTAL = 40;
+  const POR_LADO = 20;
+  const CHAVE = "salaoDanca_mesas_v1";
+
+  let dados = carregar();
+  let mesaAtual = null;
+
+  function carregar(){
+    try{ const raw = localStorage.getItem(CHAVE); return raw ? JSON.parse(raw) : {}; }
+    catch(e){ return {}; }
+  }
+  function persistir(){ localStorage.setItem(CHAVE, JSON.stringify(dados)); }
+
+  function escapar(s){
+    return String(s).replace(/[&<>"']/g, c => ({
+      "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  }
+
+  function criarMesa(id, numero, lado){
+    const m = dados[id] || {};
+    const vendida = !!(m.nome);
+    const box = document.createElement("div");
+    box.className = "mesa-box" + (vendida ? " vendida" : "");
+    box.innerHTML = `
+      <i class="cadeira cima"></i>
+      <i class="cadeira baixo"></i>
+      <i class="cadeira esq"></i>
+      <i class="cadeira dir"></i>
+      <div class="mesa" title="${vendida ? escapar(m.nome) : 'Disponível'}">
+        <span class="num">${numero}</span>
+        ${vendida ? `<span class="nome">${escapar(m.nome)}</span>` : ``}
+      </div>
+      <span class="rotulo">${lado} ${numero}</span>`;
+    box.querySelector(".mesa").onclick = () => abrirModal(id, lado + " " + numero);
+    return box;
+  }
+
+  function render(){
+    const esq = document.getElementById("ladoEsq");
+    const dir = document.getElementById("ladoDir");
+    esq.innerHTML = ""; dir.innerHTML = "";
+    // 1 a 10 = perto da pista | 11 a 20 = longe da pista
+    for(let i=1;i<=10;i++){
+      // Esquerda: pista fica à direita -> col.1 (longe, 11-20), col.2 (perto, 1-10)
+      esq.appendChild(criarMesa("E"+(i+10), i+10, "Esquerda"));
+      esq.appendChild(criarMesa("E"+i, i, "Esquerda"));
+      // Direita: pista fica à esquerda -> col.1 (perto, 1-10), col.2 (longe, 11-20)
+      dir.appendChild(criarMesa("D"+i, i, "Direita"));
+      dir.appendChild(criarMesa("D"+(i+10), i+10, "Direita"));
+    }
+    atualizarStats();
+  }
+
+  function atualizarStats(){
+    const vendidas = Object.values(dados).filter(m => m && m.nome).length;
+    document.getElementById("stTotal").textContent = TOTAL;
+    document.getElementById("stVendidas").textContent = vendidas;
+    document.getElementById("stLivres").textContent = TOTAL - vendidas;
+  }
+
+  function abrirModal(id, rotulo){
+    mesaAtual = id;
+    const m = dados[id] || {};
+    document.getElementById("mTitulo").textContent = "Mesa " + rotulo;
+    document.getElementById("inNome").value = m.nome || "";
+    document.getElementById("inObs").value = m.obs || "";
+    document.getElementById("btnLimpar").style.display = m.nome ? "inline-block" : "none";
+    document.getElementById("overlay").classList.add("aberto");
+    document.getElementById("inNome").focus();
+  }
+  function fecharModal(){
+    document.getElementById("overlay").classList.remove("aberto");
+    mesaAtual = null;
+  }
+  async function salvarMesa(){
+    const nome = document.getElementById("inNome").value.trim();
+    const obs  = document.getElementById("inObs").value.trim();
+    if(!nome){ alert("Digite o nome de quem comprou a mesa."); return; }
+    const id = mesaAtual;
+    const anterior = dados[id];
+    dados[id] = { nome, obs };            // atualização otimista
+    persistir(); render();
+    const ok = await enviarMesa(id, { nome, obs });
+    if(!ok){                              // falhou -> reverte
+      if(anterior) dados[id] = anterior; else delete dados[id];
+      persistir(); render(); return;
+    }
+    render(); fecharModal();
+  }
+  async function liberarMesa(){
+    if(!mesaAtual) return;
+    if(!confirm("Liberar esta mesa? Os dados dela serão apagados.")) return;
+    const id = mesaAtual;
+    const anterior = dados[id];
+    delete dados[id]; persistir(); render();   // atualização otimista
+    const ok = await enviarMesa(id, { delete:true });
+    if(!ok){                                    // falhou -> reverte
+      if(anterior){ dados[id] = anterior; persistir(); render(); }
+      return;
+    }
+    render(); fecharModal();
+  }
+
+  document.getElementById("overlay").addEventListener("click", e => {
+    if(e.target.id === "overlay") fecharModal();
+  });
+  document.addEventListener("keydown", e => {
+    if(e.key === "Escape") fecharModal();
+    if(e.key === "Enter" && document.getElementById("overlay").classList.contains("aberto")
+       && document.activeElement.id !== "inObs") salvarMesa();
+  });
+
+  function exportar(){
+    const blob = new Blob([JSON.stringify(dados,null,2)], {type:"application/json"});
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "salao-mesas-backup.json";
+    a.click();
+  }
+  function importar(ev){
+    const file = ev.target.files[0];
+    if(!file) return;
+    const reader = new FileReader();
+    reader.onload = async () => {
+      let novo;
+      try{ novo = JSON.parse(reader.result); }
+      catch(e){ alert("Arquivo inválido."); return; }
+      // backup pode estar no formato antigo ({mesas...}) ou novo ({version,mesas})
+      if(novo && novo.mesas && typeof novo.mesas === "object") novo = novo.mesas;
+      dados = novo; persistir(); render();
+      const ok = await enviarTudo(novo);
+      alert(ok ? "Backup importado e enviado ao servidor."
+               : "Backup importado neste aparelho, mas não foi enviado ao servidor.");
+    };
+    reader.readAsText(file);
+    ev.target.value = "";
+  }
+
+  /* ===================================================================
+     Sincronização com o servidor (Netlify Function + Blobs)
+     - Leitura (GET) é livre; gravação (POST) exige o PIN compartilhado.
+     =================================================================== */
+  const API = "/api/mesas";
+  let versao = -1;
+  let sincronizando = false;
+
+  function statusRede(estado){            // "on" | "off" | "sync"
+    const el = document.getElementById("net");
+    el.className = "net " + estado;
+    el.textContent = estado === "on" ? "sincronizado"
+                   : estado === "sync" ? "sincronizando…"
+                   : "offline";
+  }
+
+  function getPin(){
+    let p = sessionStorage.getItem("salaoPin");
+    if(!p){
+      p = prompt("Digite o PIN para editar as mesas:");
+      if(p){ p = p.trim(); sessionStorage.setItem("salaoPin", p); }
+    }
+    return p || null;
+  }
+  function limparPin(){ sessionStorage.removeItem("salaoPin"); }
+
+  function aplicarEstadoServidor(data){
+    if(!data || typeof data !== "object") return;
+    if(typeof data.version === "number") versao = data.version;
+    if(data.mesas && typeof data.mesas === "object"){
+      dados = data.mesas; persistir();
+    }
+  }
+
+  async function sincronizar(){
+    if(sincronizando) return;
+    sincronizando = true;
+    try{
+      const r = await fetch(API, { cache:"no-store" });
+      if(!r.ok) throw new Error("GET " + r.status);
+      const data = await r.json();
+      if(versao === -1 || data.version !== versao){
+        aplicarEstadoServidor(data); render();
+      }
+      statusRede("on");
+    }catch(e){ statusRede("off"); }
+    finally{ sincronizando = false; }
+  }
+
+  async function postar(corpo){
+    const pin = getPin();
+    if(!pin) return false;
+    statusRede("sync");
+    try{
+      const r = await fetch(API, {
+        method:"POST",
+        headers:{ "Content-Type":"application/json", "x-edit-pin":pin },
+        body: JSON.stringify(corpo)
+      });
+      if(r.status === 401){ limparPin(); alert("PIN incorreto. Tente novamente."); statusRede("on"); return false; }
+      if(!r.ok) throw new Error("POST " + r.status);
+      aplicarEstadoServidor(await r.json());
+      statusRede("on");
+      return true;
+    }catch(e){
+      alert("Não foi possível salvar no servidor. Verifique a conexão e tente de novo.");
+      statusRede("off");
+      return false;
+    }
+  }
+  const enviarMesa = (id, payload) => postar({ id, ...payload });
+  const enviarTudo = (mesas)      => postar({ replaceAll:true, mesas });
+
+  function iniciarSync(){
+    sincronizar();
+    setInterval(() => { if(document.visibilityState === "visible") sincronizar(); }, 8000);
+    document.addEventListener("visibilitychange", () => {
+      if(document.visibilityState === "visible") sincronizar();
+    });
+    window.addEventListener("online", sincronizar);
+    window.addEventListener("offline", () => statusRede("off"));
+  }
+
+  /* ===================================================================
+     Mapa navegável: arrastar (1 dedo / mouse) + zoom (pinça / roda / botões)
+     =================================================================== */
+  const vp    = document.getElementById("viewport");
+  const salao = document.getElementById("salao");
+  const MIN = 0.25, MAX = 3;
+  let escala = 1, tx = 0, ty = 0;
+
+  function aplicar(){
+    salao.style.transform = `translate(${tx}px,${ty}px) scale(${escala})`;
+  }
+
+  // Zoom mantendo fixo o ponto (px,py) — coordenadas relativas ao viewport
+  function zoomEm(fator, px, py){
+    const nova = Math.min(MAX, Math.max(MIN, escala * fator));
+    const k = nova / escala;
+    tx = px - (px - tx) * k;
+    ty = py - (py - ty) * k;
+    escala = nova;
+    aplicar();
+  }
+  function zoomBy(fator){
+    zoomEm(fator, vp.clientWidth / 2, vp.clientHeight / 2);
+  }
+  // Centraliza e ajusta o salão inteiro à área visível
+  function ajustar(){
+    const lw = salao.offsetWidth, lh = salao.offsetHeight;
+    const vw = vp.clientWidth, vh = vp.clientHeight;
+    if(!lw || !lh) return;
+    escala = Math.min((vw - 24) / lw, (vh - 24) / lh, 1.4);
+    escala = Math.max(escala, MIN);
+    tx = (vw - lw * escala) / 2;
+    ty = (vh - lh * escala) / 2;
+    aplicar();
+  }
+
+  // --- Gestos com Pointer Events (mouse + toque unificados) ---
+  const ponteiros = new Map();
+  let ultimo = null, moveu = 0, suprimirClique = false;
+
+  function dist(){
+    const [a,b] = [...ponteiros.values()];
+    return Math.hypot(a.x - b.x, a.y - b.y);
+  }
+  function meio(){
+    const [a,b] = [...ponteiros.values()];
+    return { x:(a.x + b.x)/2, y:(a.y + b.y)/2 };
+  }
+
+  vp.addEventListener("pointerdown", e => {
+    vp.setPointerCapture(e.pointerId);
+    ponteiros.set(e.pointerId, { x:e.clientX, y:e.clientY });
+    moveu = 0;
+    vp.classList.add("arrastando");
+    if(ponteiros.size === 1) ultimo = { x:e.clientX, y:e.clientY };
+  });
+
+  vp.addEventListener("pointermove", e => {
+    if(!ponteiros.has(e.pointerId)) return;
+    const r = vp.getBoundingClientRect();
+
+    if(ponteiros.size >= 2){
+      const antes = dist();
+      ponteiros.set(e.pointerId, { x:e.clientX, y:e.clientY });
+      const depois = dist();
+      const m = meio();
+      if(antes > 0) zoomEm(depois / antes, m.x - r.left, m.y - r.top);
+      moveu += 99;                       // pinça nunca conta como clique
+    } else {
+      const dx = e.clientX - ultimo.x, dy = e.clientY - ultimo.y;
+      tx += dx; ty += dy;
+      moveu += Math.abs(dx) + Math.abs(dy);
+      ultimo = { x:e.clientX, y:e.clientY };
+      ponteiros.set(e.pointerId, ultimo);
+      aplicar();
+    }
+  });
+
+  function fimPonteiro(e){
+    ponteiros.delete(e.pointerId);
+    if(ponteiros.size === 1){
+      const p = [...ponteiros.values()][0];
+      ultimo = { x:p.x, y:p.y };
+    }
+    if(ponteiros.size === 0) vp.classList.remove("arrastando");
+    if(moveu > 8){ suprimirClique = true; setTimeout(() => suprimirClique = false, 60); }
+  }
+  vp.addEventListener("pointerup", fimPonteiro);
+  vp.addEventListener("pointercancel", fimPonteiro);
+
+  // Se houve arrasto, cancela o clique que abriria a mesa
+  vp.addEventListener("click", e => {
+    if(suprimirClique){ e.stopPropagation(); e.preventDefault(); }
+  }, true);
+
+  // Zoom com a roda do mouse (desktop)
+  vp.addEventListener("wheel", e => {
+    e.preventDefault();
+    const r = vp.getBoundingClientRect();
+    zoomEm(e.deltaY < 0 ? 1.12 : 0.89, e.clientX - r.left, e.clientY - r.top);
+  }, { passive:false });
+
+  window.addEventListener("resize", ajustar);
+
+  render();                       // pinta na hora a partir do cache local
+  requestAnimationFrame(ajustar); // ajusta o mapa quando o layout estiver pronto
+  iniciarSync();                  // busca o estado do servidor e mantém em dia
+</script>
+</body>
+</html>

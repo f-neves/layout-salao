@@ -1,0 +1,7 @@
+# Configuração da Netlify
+# - Site estático: serve o index.html da raiz.
+# - Funções serverless em netlify/functions (API v2, roteada por /api/mesas).
+
+[build]
+  publish = "."
+  functions = "netlify/functions"

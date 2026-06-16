@@ -1,0 +1,10 @@
+{
+  "name": "layout-salao",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Layout do salão de dança com marcação de mesas sincronizada entre aparelhos.",
+  "dependencies": {
+    "@netlify/blobs": "^8.1.0"
+  }
+}
