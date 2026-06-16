@@ -96,12 +96,6 @@
     box-shadow:0 4px 14px rgba(0,0,0,.45);backdrop-filter:blur(4px);
   }
   .zoom-ctrls button:active{filter:brightness(1.25);}
-  .dica-mapa{
-    position:absolute;left:14px;bottom:16px;z-index:5;
-    font-size:11px;color:var(--txt-fraco);
-    background:rgba(15,18,32,.6);padding:5px 10px;border-radius:8px;
-    pointer-events:none;
-  }
   .lado{
     display:grid;
     grid-template-columns:repeat(2,104px);
@@ -265,17 +259,12 @@
     <div class="zona h zona-bar">Bar</div>
   </div>
 
-  <div class="dica-mapa">Arraste para mover · pinça/rolar para zoom</div>
   <div class="zoom-ctrls">
     <button type="button" aria-label="Aproximar"  onclick="zoomBy(1.25)">+</button>
     <button type="button" aria-label="Afastar"    onclick="zoomBy(0.8)">&minus;</button>
     <button type="button" aria-label="Ajustar à tela" onclick="ajustar()">⤢</button>
   </div>
 </div>
-
-<footer>
-  Clique em uma mesa para registrar quem a comprou. Os dados são salvos no servidor e sincronizados entre os aparelhos.
-</footer>
 
 <!-- Modal -->
 <div class="overlay" id="overlay">
@@ -554,7 +543,8 @@
 
   // --- Gestos com Pointer Events (mouse + toque unificados) ---
   const ponteiros = new Map();
-  let ultimo = null, moveu = 0, suprimirClique = false;
+  let ultimo = null, moveu = 0, suprimirClique = false, arrastando = false;
+  const LIMIAR = 6;                       // px de movimento antes de virar "arrasto"
 
   function dist(){
     const [a,b] = [...ponteiros.values()];
@@ -566,12 +556,18 @@
   }
 
   vp.addEventListener("pointerdown", e => {
-    vp.setPointerCapture(e.pointerId);
+    // NÃO capturamos o ponteiro aqui: um clique parado precisa chegar na mesa.
     ponteiros.set(e.pointerId, { x:e.clientX, y:e.clientY });
     moveu = 0;
-    vp.classList.add("arrastando");
     if(ponteiros.size === 1) ultimo = { x:e.clientX, y:e.clientY };
   });
+
+  function comecarArrasto(pointerId){
+    if(arrastando) return;
+    arrastando = true;
+    vp.classList.add("arrastando");
+    try{ vp.setPointerCapture(pointerId); }catch(_){}
+  }
 
   vp.addEventListener("pointermove", e => {
     if(!ponteiros.has(e.pointerId)) return;
@@ -584,13 +580,14 @@
       const m = meio();
       if(antes > 0) zoomEm(depois / antes, m.x - r.left, m.y - r.top);
       moveu += 99;                       // pinça nunca conta como clique
+      comecarArrasto(e.pointerId);
     } else {
       const dx = e.clientX - ultimo.x, dy = e.clientY - ultimo.y;
-      tx += dx; ty += dy;
       moveu += Math.abs(dx) + Math.abs(dy);
       ultimo = { x:e.clientX, y:e.clientY };
       ponteiros.set(e.pointerId, ultimo);
-      aplicar();
+      if(!arrastando && moveu > LIMIAR) comecarArrasto(e.pointerId);
+      if(arrastando){ tx += dx; ty += dy; aplicar(); }
     }
   });
 
@@ -600,7 +597,10 @@
       const p = [...ponteiros.values()][0];
       ultimo = { x:p.x, y:p.y };
     }
-    if(ponteiros.size === 0) vp.classList.remove("arrastando");
+    if(ponteiros.size === 0){
+      vp.classList.remove("arrastando");
+      arrastando = false;
+    }
     if(moveu > 8){ suprimirClique = true; setTimeout(() => suprimirClique = false, 60); }
   }
   vp.addEventListener("pointerup", fimPonteiro);
